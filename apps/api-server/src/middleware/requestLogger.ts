@@ -33,7 +33,9 @@ export const requestLogger: HttpLogger = pinoHttp({
     }),
     res: (res: ServerResponse) => ({
       statusCode: res.statusCode,
-      headers: config.nodeEnv === 'development' ? res.getHeaders() : undefined,
+      headers: config.nodeEnv === 'development' && typeof res.getHeaders === 'function' 
+        ? res.getHeaders() 
+        : undefined,
     }),
   },
 });

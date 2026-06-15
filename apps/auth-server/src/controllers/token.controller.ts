@@ -137,8 +137,17 @@ async function handleRefreshToken(req: Request, res: Response): Promise<void> {
     throw new HttpError(401, 'Refresh token replay detected - all tokens revoked', 'invalid_grant');
   }
 
-  // Token rotation: mark old token as revoked
+  // Token rotation: Generate new token pair FIRST
+  // (Must create the new refresh token before we can reference it with replacedById FK)
   const newRefreshTokenId = randomUUID();
+  const { accessToken, refreshToken } = await generateTokenPair(
+    matchedToken.userId,
+    matchedToken.clientId,
+    matchedToken.user,
+    newRefreshTokenId
+  );
+
+  // Now mark old token as revoked and link to new token
   await prisma.refreshToken.update({
     where: { id: matchedToken.id },
     data: { 
@@ -146,14 +155,6 @@ async function handleRefreshToken(req: Request, res: Response): Promise<void> {
       replacedById: newRefreshTokenId,
     },
   });
-
-  // Generate new token pair
-  const { accessToken, refreshToken } = await generateTokenPair(
-    matchedToken.userId,
-    matchedToken.clientId,
-    matchedToken.user,
-    newRefreshTokenId
-  );
 
   // Set new cookies
   setCookies(res, accessToken, refreshToken);

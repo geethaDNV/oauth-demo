@@ -111,7 +111,7 @@ export async function validateToken(
   const accessToken = req.cookies.access_token;
 
   if (!accessToken) {
-    logger.debug({ url: req.url }, 'No access token in request');
+    logger.debug({ url: req.url, cookies: Object.keys(req.cookies) }, 'No access token in request');
     throw createError.unauthorized('No access token provided');
   }
 

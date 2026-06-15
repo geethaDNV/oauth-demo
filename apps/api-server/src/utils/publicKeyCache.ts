@@ -15,13 +15,22 @@ class PublicKeyCache {
    */
   async fetchPublicKey(): Promise<KeyLike> {
     try {
+      logger.debug({ url: config.authServerPublicKeyUrl }, 'Fetching public key from auth server');
+      
       const response = await fetch(config.authServerPublicKeyUrl);
       
       if (!response.ok) {
         throw new Error(`Failed to fetch public key: ${response.status} ${response.statusText}`);
       }
 
-      const publicKeyPem = await response.text();
+      // Parse JSON response
+      const data = await response.json() as { publicKey: string; algorithm: string };
+      const publicKeyPem = data.publicKey;
+      
+      if (!publicKeyPem || publicKeyPem.trim().length === 0) {
+        throw new Error('Received empty public key from auth server');
+      }
+      
       const key = await importSPKI(publicKeyPem, 'RS256');
       
       this.publicKey = key;
@@ -30,7 +39,13 @@ class PublicKeyCache {
       logger.info('Public key fetched and cached successfully');
       return key;
     } catch (error) {
-      logger.error({ error }, 'Failed to fetch public key from auth server');
+      const errorDetails = {
+        message: error instanceof Error ? error.message : 'Unknown error',
+        cause: error instanceof Error ? error.cause : undefined,
+        stack: error instanceof Error ? error.stack : undefined,
+        url: config.authServerPublicKeyUrl,
+      };
+      logger.error(errorDetails, 'Failed to fetch public key from auth server');
       throw error;
     }
   }

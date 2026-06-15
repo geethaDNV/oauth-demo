@@ -17,7 +17,14 @@ async function startServer(): Promise<void> {
     await publicKeyCache.getPublicKey();
     logger.info('Auth server public key cached successfully');
   } catch (error) {
-    logger.error({ error }, 'Failed to fetch public key from auth server');
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    logger.error(
+      { 
+        error: errorMessage,
+        authServerUrl: config.authServerPublicKeyUrl,
+      }, 
+      'Failed to fetch public key from auth server'
+    );
     logger.warn('Server will start but token validation may fail until auth server is available');
   }
 

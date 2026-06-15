@@ -1,4 +1,4 @@
-import { Router, Response } from 'express';
+import { Router, Response, Request } from 'express';
 import { validateToken, AuthenticatedRequest } from '../middleware/validateToken.js';
 import { revocationCache } from '../utils/revocationCache.js';
 import { logger } from '../utils/logger.js';
@@ -9,6 +9,79 @@ import { decodeJwt } from 'jose';
 const router = Router();
 
 /**
+ * Helper function to extract Set-Cookie headers from fetch response
+ * Handles different Node.js fetch implementations
+ */
+function extractSetCookieHeaders(response: globalThis.Response): string[] {
+  // Try modern getSetCookie() method first
+  if (typeof response.headers.getSetCookie === 'function') {
+    return response.headers.getSetCookie();
+  }
+  
+  // Fallback: iterate through all headers
+  const setCookieHeaders: string[] = [];
+  response.headers.forEach((value: string, key: string) => {
+    if (key.toLowerCase() === 'set-cookie') {
+      setCookieHeaders.push(value);
+    }
+  });
+  
+  return setCookieHeaders;
+}
+
+/**
+ * POST /auth/token
+ * 
+ * Proxy endpoint for token exchange with auth server
+ * This ensures cookies are set on the api-server domain
+ */
+router.post('/token', async (req: Request, res: Response) => {
+  try {
+    // Forward request to auth server's token endpoint
+    const response = await fetch(`${config.authServerIntrospectUrl.replace('/introspect', '/token')}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': req.headers['content-type'] || 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams(req.body as Record<string, string>).toString(),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+      logger.warn({ status: response.status, error: errorData }, 'Token exchange failed at auth server');
+      
+      res.status(response.status).json(errorData);
+      return;
+    }
+
+    const data = await response.json() as { success?: boolean; expiresIn?: number };
+
+    // Extract cookies from auth server response and set them on this domain
+    const setCookieHeaders = extractSetCookieHeaders(response);
+    
+    logger.debug({ setCookieHeaders, count: setCookieHeaders.length }, 'Received Set-Cookie headers from auth server');
+    
+    if (setCookieHeaders.length === 0) {
+      logger.warn('No Set-Cookie headers received from auth server - cookies may not be set!');
+    }
+    
+    for (const cookieHeader of setCookieHeaders) {
+      // Fix the path for refresh_token cookie to work with api-server routes
+      const modifiedCookie = cookieHeader.replace(/Path=\/token/gi, 'Path=/auth');
+      logger.debug({ original: cookieHeader, modified: modifiedCookie }, 'Setting cookie');
+      res.append('Set-Cookie', modifiedCookie);
+    }
+
+    logger.info({ cookieCount: setCookieHeaders.length }, 'Token exchange successful, cookies set');
+    
+    res.json(data);
+  } catch (error) {
+    logger.error({ error }, 'Error during token exchange proxy');
+    throw createError.internal('Token exchange failed');
+  }
+});
+
+/**
  * POST /auth/refresh
  * 
  * Refresh access token by forwarding the refresh_token cookie to auth server
@@ -17,7 +90,14 @@ const router = Router();
 router.post('/refresh', async (req, res: Response) => {
   const refreshToken = req.cookies.refresh_token;
 
+  logger.debug({ 
+    cookies: Object.keys(req.cookies), 
+    hasRefreshToken: !!refreshToken,
+    refreshTokenLength: refreshToken?.length 
+  }, 'Refresh token request received');
+
   if (!refreshToken) {
+    logger.warn('No refresh token cookie found in request');
     throw createError.unauthorized('No refresh token provided');
   }
 
@@ -47,7 +127,7 @@ router.post('/refresh', async (req, res: Response) => {
       res.clearCookie('refresh_token', { 
         httpOnly: true, 
         sameSite: 'lax',
-        path: '/auth/refresh',
+        path: '/auth',
       });
       
       throw createError.unauthorized('Failed to refresh token');
@@ -56,13 +136,22 @@ router.post('/refresh', async (req, res: Response) => {
     const data = await response.json() as { success?: boolean; expiresIn?: number };
 
     // Extract cookies from auth server response and set them on this domain
-    const setCookieHeaders = response.headers.getSetCookie?.() || [];
+    const setCookieHeaders = extractSetCookieHeaders(response);
+    
+    logger.debug({ setCookieHeaders, count: setCookieHeaders.length }, 'Received Set-Cookie headers from auth server (refresh)');
+    
+    if (setCookieHeaders.length === 0) {
+      logger.warn('No Set-Cookie headers received from auth server during refresh - cookies may not be set!');
+    }
     
     for (const cookieHeader of setCookieHeaders) {
-      res.setHeader('Set-Cookie', cookieHeader);
+      // Fix the path for refresh_token cookie to work with api-server routes
+      const modifiedCookie = cookieHeader.replace(/Path=\/token/gi, 'Path=/auth');
+      logger.debug({ original: cookieHeader, modified: modifiedCookie }, 'Setting cookie (refresh)');
+      res.append('Set-Cookie', modifiedCookie);
     }
 
-    logger.info('Token refreshed successfully');
+    logger.info({ cookieCount: setCookieHeaders.length }, 'Token refreshed successfully');
     
     res.json({ 
       success: true, 
@@ -139,7 +228,7 @@ router.post('/logout', async (req, res: Response) => {
   res.clearCookie('refresh_token', { 
     httpOnly: true, 
     sameSite: 'lax',
-    path: '/auth/refresh',
+    path: '/auth',
   });
 
   logger.info('User logged out successfully');

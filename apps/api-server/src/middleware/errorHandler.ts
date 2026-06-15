@@ -38,6 +38,12 @@ export function errorHandler(
   res: Response,
   _next: NextFunction
 ): void {
+  // Prevent sending response if already sent
+  if (res.headersSent) {
+    logger.warn('Headers already sent, skipping error handler');
+    return;
+  }
+
   // Log error with context
   logger.error(
     {
