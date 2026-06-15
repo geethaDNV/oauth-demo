@@ -1,0 +1,128 @@
+version: '3.9'
+
+services:
+  # ============================================================================
+  # PostgreSQL Database
+  # ============================================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: oauth-demo-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: oauthdev
+      POSTGRES_PASSWORD: oauthdev
+      POSTGRES_DB: oauthdev
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oauthdev"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - oauth-network
+
+  # ============================================================================
+  # OAuth Authorization Server
+  # ============================================================================
+  auth-server:
+    build:
+      context: ./apps/auth-server
+      dockerfile: Dockerfile
+    container_name: oauth-demo-auth-server
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
+      NODE_ENV: development
+      DATABASE_URL: postgresql://oauthdev:oauthdev@postgres:5432/oauthdev
+      JWT_PRIVATE_KEY_PATH: /app/keys/private.pem
+      JWT_PUBLIC_KEY_PATH: /app/keys/public.pem
+      ACCESS_TOKEN_TTL_SECONDS: 900
+      REFRESH_TOKEN_TTL_DAYS: 7
+      AUTH_CODE_TTL_SECONDS: 300
+      ALLOWED_ORIGINS: http://localhost:4200,http://localhost:3000
+      API_SERVER_SECRET: dev-secret-change-in-production
+      SESSION_SECRET: dev-session-secret-change-in-production
+      IDENTITY_PROVIDER: custom
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./apps/auth-server/keys:/app/keys
+    networks:
+      - oauth-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # ============================================================================
+  # API Server
+  # ============================================================================
+  api-server:
+    build:
+      context: ./apps/api-server
+      dockerfile: Dockerfile
+    container_name: oauth-demo-api-server
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      NODE_ENV: development
+      AUTH_SERVER_INTROSPECT_URL: http://auth-server:3001/introspect
+      AUTH_SERVER_REVOKE_URL: http://auth-server:3001/revoke
+      AUTH_SERVER_PUBLIC_KEY_URL: http://auth-server:3001/public-key
+      API_SERVER_SECRET: dev-secret-change-in-production
+      ALLOWED_ORIGINS: http://localhost:4200
+      LOG_LEVEL: info
+    depends_on:
+      auth-server:
+        condition: service_healthy
+    networks:
+      - oauth-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # ============================================================================
+  # Angular Frontend (Production Build)
+  # ============================================================================
+  # Uncomment when ready to containerize frontend
+  # fe:
+  #   build:
+  #     context: ./apps/fe
+  #     dockerfile: Dockerfile
+  #   container_name: oauth-demo-frontend
+  #   restart: unless-stopped
+  #   ports:
+  #     - "4200:80"
+  #   depends_on:
+  #     - api-server
+  #   networks:
+  #     - oauth-network
+
+# ============================================================================
+# Networks
+# ============================================================================
+networks:
+  oauth-network:
+    driver: bridge
+    name: oauth-demo-network
+
+# ============================================================================
+# Volumes
+# ============================================================================
+volumes:
+  postgres_data:
+    driver: local
+    name: oauth-demo-postgres-data

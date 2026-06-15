@@ -1,0 +1,124 @@
+// OAuth 2.0 Authorization Server Database Schema
+// This schema supports OAuth 2.0 Authorization Code Flow with PKCE
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// User Management
+// ============================================================================
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  authCodes     AuthCode[]
+  refreshTokens RefreshToken[]
+
+  @@map("users")
+}
+
+// ============================================================================
+// OAuth Client Management
+// ============================================================================
+
+model OAuthClient {
+  id                   String   @id @default(cuid())
+  clientId             String   @unique @map("client_id")
+  clientName           String   @map("client_name")
+  allowedRedirectUris  String[] @map("allowed_redirect_uris")
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  @@index([clientId])
+  @@map("oauth_clients")
+}
+
+// ============================================================================
+// Authorization Code (PKCE)
+// ============================================================================
+
+model AuthCode {
+  id                    String   @id @default(cuid())
+  code                  String   @unique
+  userId                String   @map("user_id")
+  clientId              String   @map("client_id")
+  redirectUri           String   @map("redirect_uri")
+  codeChallenge         String   @map("code_challenge")
+  codeChallengeMethod   String   @default("S256") @map("code_challenge_method")
+  expiresAt             DateTime @map("expires_at")
+  used                  Boolean  @default(false)
+  createdAt             DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([code])
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("auth_codes")
+}
+
+// ============================================================================
+// Refresh Token (with rotation support)
+// ============================================================================
+
+model RefreshToken {
+  id              String    @id @default(cuid())
+  tokenHash       String    @unique @map("token_hash") // Store hashed, not raw
+  userId          String    @map("user_id")
+  clientId        String    @map("client_id")
+  expiresAt       DateTime  @map("expires_at")
+  revoked         Boolean   @default(false)
+  replacedById    String?   @unique @map("replaced_by_id") // For rotation chain tracking
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replacedBy    RefreshToken?  @relation("TokenRotation", fields: [replacedById], references: [id])
+  replaces      RefreshToken?  @relation("TokenRotation")
+
+  @@index([tokenHash])
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([revoked])
+  @@map("refresh_tokens")
+}
+
+// ============================================================================
+// Revoked JTI (for access token revocation / logout)
+// ============================================================================
+
+model RevokedJti {
+  id        String   @id @default(cuid())
+  jti       String   @unique
+  expiresAt DateTime @map("expires_at") // Clean up expired entries
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([jti])
+  @@index([expiresAt])
+  @@map("revoked_jtis")
+}
+
+// ============================================================================
+// Session Storage (for OAuth flow state)
+// ============================================================================
+
+model Session {
+  sid    String   @id
+  sess   String   // JSON session data
+  expire DateTime
+
+  @@index([expire])
+  @@map("sessions")
+}

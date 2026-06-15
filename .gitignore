@@ -1,0 +1,64 @@
+# Dependencies
+node_modules/
+package-lock.json
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# Environment files
+.env
+.env.local
+.env.*.local
+apps/auth-server/.env
+apps/api-server/.env
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+pino-*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*~
+
+# Testing
+coverage/
+.nyc_output/
+
+# Prisma
+apps/auth-server/prisma/migrations/
+*.db
+*.db-journal
+
+# Keys
+*.pem
+*.key
+apps/auth-server/keys/
+
+# Docker
+.dockerignore
+
+# Angular
+apps/fe/.angular/
+apps/fe/dist/
+
+# Misc
+.cache/
+temp/
+tmp/

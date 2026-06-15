@@ -1,0 +1,25 @@
+{
+  "name": "@oauth-demo/shared-types",
+  "version": "1.0.0",
+  "description": "Shared TypeScript types for OAuth PKCE system",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "clean": "rm -rf dist *.tsbuildinfo",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "oauth",
+    "types",
+    "shared"
+  ],
+  "author": "",
+  "license": "MIT"
+}

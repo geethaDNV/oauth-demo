@@ -1,0 +1,39 @@
+{
+  "name": "oauth-pkce-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OAuth 2.0 PKCE Full Stack System with Custom Auth Server",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:auth": "npm run dev --workspace=apps/auth-server",
+    "dev:api": "npm run dev --workspace=apps/api-server",
+    "dev:fe": "npm run dev --workspace=apps/fe",
+    "build:all": "npm run build --workspaces --if-present",
+    "build:auth": "npm run build --workspace=apps/auth-server",
+    "build:api": "npm run build --workspace=apps/api-server",
+    "build:fe": "npm run build --workspace=apps/fe",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "clean": "npm run clean --workspaces --if-present && rm -rf node_modules",
+    "db:generate": "npm run db:generate --workspace=apps/auth-server",
+    "db:push": "npm run db:push --workspace=apps/auth-server",
+    "db:seed": "npm run db:seed --workspace=apps/auth-server",
+    "db:studio": "npm run db:studio --workspace=apps/auth-server"
+  },
+  "keywords": [
+    "oauth2",
+    "pkce",
+    "authentication",
+    "monorepo"
+  ],
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "author": "",
+  "license": "MIT"
+}
