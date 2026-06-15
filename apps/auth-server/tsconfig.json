@@ -2,18 +2,10 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "./dist",
-    "rootDir": "./src",
-    "baseUrl": "./src",
-    "paths": {
-      "@shared/types": ["../../packages/shared-types/src/index.ts"],
-      "@/lib/*": ["./lib/*"],
-      "@/middleware/*": ["./middleware/*"],
-      "@/routes/*": ["./routes/*"],
-      "@/utils/*": ["./utils/*"]
-    }
+    "rootDir": "./src"
   },
-  "include": ["src/**/*", "scripts/**/*", "prisma/**/*"],
-  "exclude": ["node_modules", "dist"],
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", "scripts", "prisma"],
   "references": [
     {
       "path": "../../packages/shared-types"
